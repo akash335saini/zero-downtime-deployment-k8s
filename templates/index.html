@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Service Telemetry & Status</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <div>
+                <h1>Service Status Dashboard</h1>
+                <p class="subtitle">Click an endpoint to inspect live data, open raw JSON, or copy output</p>
+            </div>
+            <button id="refresh-btn" type="button" onclick="loadAllData()">Refresh All</button>
+        </header>
+
+        <!-- Clickable Endpoint Selector Bar -->
+        <nav class="endpoint-nav" aria-label="API Endpoints">
+            <button type="button" class="nav-pill active" data-target="all" onclick="selectEndpoint('all', this)">
+                All Endpoints
+            </button>
+            <button type="button" class="nav-pill" data-target="health" onclick="selectEndpoint('health', this)">
+                /api/health
+            </button>
+            <button type="button" class="nav-pill" data-target="version" onclick="selectEndpoint('version', this)">
+                /api/version
+            </button>
+            <button type="button" class="nav-pill" data-target="environment" onclick="selectEndpoint('environment', this)">
+                /api/environment
+            </button>
+            <button type="button" class="nav-pill" data-target="metrics" onclick="selectEndpoint('metrics', this)">
+                /api/metrics
+            </button>
+        </nav>
+
+        <main class="grid">
+            <!-- Health Card -->
+            <section id="card-health" class="card" data-endpoint="health">
+                <div class="card-header">
+                    <button type="button" class="endpoint-link" onclick="fetchEndpoint('/api/health', 'health-data')">
+                        /api/health
+                    </button>
+                    <span id="health-badge" class="badge">CHECKING</span>
+                </div>
+                <div class="card-actions">
+                    <a href="/api/health" target="_blank" rel="noopener noreferrer" class="action-link">Open Raw JSON ↗</a>
+                    <button type="button" class="copy-btn" onclick="copyPayload('health-data', this)">Copy</button>
+                </div>
+                <pre id="health-data">Loading...</pre>
+            </section>
+
+            <!-- Version Card -->
+            <section id="card-version" class="card" data-endpoint="version">
+                <div class="card-header">
+                    <button type="button" class="endpoint-link" onclick="fetchEndpoint('/api/version', 'version-data')">
+                        /api/version
+                    </button>
+                    <span class="badge info">BUILD</span>
+                </div>
+                <div class="card-actions">
+                    <a href="/api/version" target="_blank" rel="noopener noreferrer" class="action-link">Open Raw JSON ↗</a>
+                    <button type="button" class="copy-btn" onclick="copyPayload('version-data', this)">Copy</button>
+                </div>
+                <pre id="version-data">Loading...</pre>
+            </section>
+
+            <!-- Environment Card -->
+            <section id="card-environment" class="card" data-endpoint="environment">
+                <div class="card-header">
+                    <button type="button" class="endpoint-link" onclick="fetchEndpoint('/api/environment', 'env-data')">
+                        /api/environment
+                    </button>
+                    <span class="badge info">RUNTIME</span>
+                </div>
+                <div class="card-actions">
+                    <a href="/api/environment" target="_blank" rel="noopener noreferrer" class="action-link">Open Raw JSON ↗</a>
+                    <button type="button" class="copy-btn" onclick="copyPayload('env-data', this)">Copy</button>
+                </div>
+                <pre id="env-data">Loading...</pre>
+            </section>
+
+            <!-- Metrics Card -->
+            <section id="card-metrics" class="card" data-endpoint="metrics">
+                <div class="card-header">
+                    <button type="button" class="endpoint-link" onclick="fetchEndpoint('/api/metrics', 'metrics-data')">
+                        /api/metrics
+                    </button>
+                    <span class="badge info">TELEMETRY</span>
+                </div>
+                <div class="card-actions">
+                    <a href="/api/metrics" target="_blank" rel="noopener noreferrer" class="action-link">Open Raw JSON ↗</a>
+                    <button type="button" class="copy-btn" onclick="copyPayload('metrics-data', this)">Copy</button>
+                </div>
+                <pre id="metrics-data">Loading...</pre>
+            </section>
+        </main>
+    </div>
+
+    <script>
+        const ENDPOINTS = {
+            health: { url: '/api/health', targetId: 'health-data' },
+            version: { url: '/api/version', targetId: 'version-data' },
+            environment: { url: '/api/environment', targetId: 'env-data' },
+            metrics: { url: '/api/metrics', targetId: 'metrics-data' }
+        };
+
+        async function fetchEndpoint(url, elementId) {
+            const el = document.getElementById(elementId);
+            el.textContent = 'Fetching...';
+            try {
+                const response = await fetch(url);
+                const data = await response.json();
+                el.textContent = JSON.stringify(data, null, 2);
+
+                if (url === '/api/health') {
+                    const badge = document.getElementById('health-badge');
+                    badge.textContent = data.status.toUpperCase();
+                    badge.className = data.status === 'healthy' ? 'badge healthy' : 'badge unhealthy';
+                }
+            } catch (err) {
+                el.textContent = `Error fetching ${url}: ${err.message}`;
+            }
+        }
+
+        function loadAllData() {
+            Object.values(ENDPOINTS).forEach(({ url, targetId }) => {
+                fetchEndpoint(url, targetId);
+            });
+        }
+
+        function selectEndpoint(key, pillElement) {
+            document.querySelectorAll('.nav-pill').forEach(pill => pill.classList.remove('active'));
+            if (pillElement) {
+                pillElement.classList.add('active');
+            }
+
+            const cards = document.querySelectorAll('.card');
+            if (key === 'all') {
+                cards.forEach(card => {
+                    card.classList.remove('hidden', 'highlighted');
+                });
+                loadAllData();
+                return;
+            }
+
+            cards.forEach(card => {
+                const isMatch = card.dataset.endpoint === key;
+                card.classList.toggle('hidden', !isMatch);
+                card.classList.toggle('highlighted', isMatch);
+            });
+
+            const ep = ENDPOINTS[key];
+            if (ep) {
+                fetchEndpoint(ep.url, ep.targetId);
+            }
+        }
+
+        async function copyPayload(elementId, buttonEl) {
+            const text = document.getElementById(elementId).textContent;
+            try {
+                await navigator.clipboard.writeText(text);
+                const original = buttonEl.textContent;
+                buttonEl.textContent = 'Copied';
+                setTimeout(() => {
+                    buttonEl.textContent = original;
+                }, 1200);
+            } catch {
+                buttonEl.textContent = 'Failed';
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', loadAllData);
+    </script>
+</body>
+</html>
